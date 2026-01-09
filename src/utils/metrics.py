@@ -58,7 +58,7 @@ def compute_metrics(
         'recall_macro': recall_macro,
         'f1_macro': f1_macro,
         'confusion_matrix': cm.tolist(),
-        'support': int(support)
+        'support': int(support) if support is not None else len(y_true)
     }
     
     return metrics

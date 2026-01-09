@@ -66,9 +66,9 @@ reranking:
 # NLI Verification configuration
 verification:
   enabled: true
-  model_name: "microsoft/deberta-v3-base"
+  model_name: "cross-encoder/nli-deberta-v3-base"
   # This will be fine-tuned on MNLI or used with MNLI checkpoint
-  # Alternative: "cross-encoder/nli-deberta-v3-base"
+  # Was: "microsoft/deberta-v3-base"
   
   nli_threshold:
     entailment: 0.7   # Threshold for "consistent"

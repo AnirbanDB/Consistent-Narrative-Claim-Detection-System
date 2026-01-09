@@ -14,6 +14,11 @@ Usage:
     python scripts/04_run_enhanced_pipeline.py --test-only  # Only test set
 """
 
+import os
+# Fix for macOS/FAISS segmentation fault
+os.environ['KMP_DUPLICATE_LIB_OK'] = 'TRUE'
+os.environ['OMP_NUM_THREADS'] = '1'
+
 import sys
 from pathlib import Path
 import argparse
@@ -149,11 +154,13 @@ def main():
         for method, count in method_counts.items():
             print(f"{method:<20} {count} ({count/len(train_results)*100:.1f}%)")
         
-        # Confusion matrix
-        print_metrics(
-            train_results['label'].values,
-            train_results['predicted_label'].values
+        # Confusion matrix - compute metrics first, then print
+        from src.utils.metrics import compute_metrics
+        full_metrics = compute_metrics(
+            train_results['label'].tolist(),
+            train_results['predicted_label'].tolist()
         )
+        print_metrics(full_metrics, prefix="TRAIN")
     
     # Step 4: Process test set
     logger.info("\n" + "="*60)

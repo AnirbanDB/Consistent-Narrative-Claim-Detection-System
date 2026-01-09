@@ -11,6 +11,11 @@ Usage:
     python scripts/02_build_indexes.py
 """
 
+import os
+# Fix for macOS/FAISS segmentation fault
+os.environ['KMP_DUPLICATE_LIB_OK'] = 'TRUE'
+os.environ['OMP_NUM_THREADS'] = '1'
+
 import sys
 from pathlib import Path
 

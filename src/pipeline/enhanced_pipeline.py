@@ -165,7 +165,6 @@ class EnhancedRAGPipeline:
             retrieval_results = self.hybrid_retriever.search(
                 query=query,
                 character_name=character,
-                book_name=book_name,
                 top_k=self.top_k_retrieval
             )
             
@@ -322,9 +321,12 @@ class EnhancedRAGPipeline:
         iterator = tqdm(df.iterrows(), total=len(df), desc="Processing") if show_progress else df.iterrows()
         
         for idx, row in iterator:
+            # Handle column name variations ('char' vs 'character')
+            character = row.get('character', row.get('char', 'Unknown'))
+            
             result = self.process_single(
                 book_name=row['book_name'],
-                character=row['character'],
+                character=character,
                 content=row['content'],
                 return_evidence=return_evidence
             )

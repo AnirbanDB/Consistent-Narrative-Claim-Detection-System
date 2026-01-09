@@ -12,6 +12,11 @@ Usage:
     python scripts/03_run_pipeline.py [--test-only]
 """
 
+import os
+# Fix for macOS/FAISS segmentation fault
+os.environ['KMP_DUPLICATE_LIB_OK'] = 'TRUE'
+os.environ['OMP_NUM_THREADS'] = '1'
+
 import sys
 from pathlib import Path
 import argparse
