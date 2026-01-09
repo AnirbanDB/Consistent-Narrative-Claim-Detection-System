@@ -1,0 +1,121 @@
+# ============================================
+# Python
+# ============================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ============================================
+# Virtual Environments
+# ============================================
+.venv/
+venv/
+ENV/
+env/
+
+# ============================================
+# IDEs & Editors
+# ============================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ============================================
+# Jupyter Notebooks
+# ============================================
+.ipynb_checkpoints/
+*.ipynb
+
+# ============================================
+# Logs
+# ============================================
+*.log
+logs/
+Data/outputs/*.log
+
+# ============================================
+# Models (large files - keep original data)
+# ============================================
+models/embeddings/
+models/reranker/
+models/nli/
+models/llm/
+
+# ============================================
+# Indexes (can be regenerated)
+# ============================================
+indexes/bm25/*.pkl
+indexes/faiss/*.bin
+indexes/faiss/*.pkl
+
+# ============================================
+# Processed Data (can be regenerated)
+# ============================================
+Data/processed/chunks/*.jsonl
+Data/processed/chunks/*.json
+Data/processed/metadata/*.json
+
+# ============================================
+# Outputs (exclude from repo)
+# ============================================
+Data/outputs/*.csv
+Data/outputs/*.json
+Data/outputs/runs/
+
+# ============================================
+# Testing
+# ============================================
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ============================================
+# Type Checking
+# ============================================
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# ============================================
+# Environment Variables
+# ============================================
+.env
+.env.local
+.env.*.local
+
+# ============================================
+# OS Files
+# ============================================
+.DS_Store
+Thumbs.db
+
+# ============================================
+# Temporary Files
+# ============================================
+tmp/
+temp/
+*.tmp
+
+# ============================================
+# Cache
+# ============================================
+.cache/

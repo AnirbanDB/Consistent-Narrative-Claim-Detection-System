@@ -1,0 +1,146 @@
+# KDSH Track A - Character Backstory Consistency Verification
+# Configuration File
+
+# Data paths
+data:
+  books_dir: "Data/books"
+  raw_dir: "Data/raw"
+  processed_dir: "Data/processed"
+  train_file: "Data/raw/train.csv"
+  test_file: "Data/raw/test.csv"
+  output_dir: "Data/outputs"
+
+# Preprocessing configuration
+preprocessing:
+  # Chunking strategy
+  chunk_size: 400  # tokens per chunk
+  chunk_overlap: 100  # overlap between chunks
+  min_chunk_size: 100  # minimum chunk size
+  
+  # Smart chunking - use sentence boundaries
+  use_sentence_boundaries: true
+  max_sentences_per_chunk: 10
+  
+  # Character-aware chunking
+  extract_character_mentions: true
+  character_window: 2  # sentences before/after character mention
+  
+  # Text cleaning
+  remove_gutenberg_headers: true
+  remove_chapter_markers: false  # Keep for context
+  normalize_whitespace: true
+  
+# Retrieval configuration
+retrieval:
+  # Hybrid retrieval weights
+  bm25_weight: 0.4
+  dense_weight: 0.6
+  
+  # Number of candidates to retrieve
+  top_k_retrieval: 50  # Initial retrieval
+  top_k_rerank: 20     # After reranking
+  top_k_final: 10      # Final evidence passages
+  
+  # BM25 parameters
+  bm25:
+    k1: 1.5  # term frequency saturation
+    b: 0.75  # length normalization
+  
+  # Dense retrieval
+  dense:
+    model_name: "sentence-transformers/all-mpnet-base-v2"
+    # Alternative: "BAAI/bge-large-en-v1.5", "sentence-transformers/all-MiniLM-L6-v2"
+    batch_size: 32
+    normalize_embeddings: true
+  
+  # Character-focused retrieval
+  character_boost: 1.5  # Boost chunks mentioning the character
+
+# Reranking configuration
+reranking:
+  enabled: true
+  model_name: "cross-encoder/ms-marco-MiniLM-L-6-v2"
+  # Alternatives: "BAAI/bge-reranker-base", "cross-encoder/ms-marco-TinyBERT-L-6"
+  batch_size: 16
+  
+# NLI Verification configuration
+verification:
+  enabled: true
+  model_name: "microsoft/deberta-v3-base"
+  # This will be fine-tuned on MNLI or used with MNLI checkpoint
+  # Alternative: "cross-encoder/nli-deberta-v3-base"
+  
+  nli_threshold:
+    entailment: 0.7   # Threshold for "consistent"
+    contradiction: 0.7 # Threshold for "contradict"
+    neutral: 0.3       # Below this, consider neutral
+  
+  # Evidence aggregation
+  min_evidence_passages: 3
+  max_evidence_passages: 10
+  
+  # Voting strategy
+  voting_strategy: "weighted"  # Options: "majority", "weighted", "threshold"
+  
+# LLM Configuration (Grok for advanced reasoning)
+llm:
+  enabled: true  # Uses Grok API from .env file
+  provider: "grok"  # Options: "grok", "openai", "anthropic"
+  model: "grok-beta"  # Options: "grok-beta", "grok-2-latest"
+  
+  # API settings (loaded from .env file)
+  # GROK_API_KEY should be set in .env
+  
+  temperature: 0.1  # Low for deterministic outputs
+  max_tokens: 1000
+  
+  # LLM reasoning settings
+  confidence_threshold: 0.7  # Use LLM when NLI confidence < this
+  use_for_claim_decomposition: false  # Use rule-based for speed
+  use_for_final_decision: true  # Use LLM for final reasoning
+  
+  # Fallback to NLI if LLM fails
+  fallback_to_nli: true
+
+# Classification configuration
+classification:
+  method: "hybrid"  # Options: "nli_only", "retrieval_score", "hybrid", "llm"
+  
+  # Ensemble weights (for hybrid method)
+  weights:
+    nli_score: 0.6
+    retrieval_score: 0.2
+    rerank_score: 0.2
+  
+  # Decision thresholds
+  consistency_threshold: 0.5  # Above this = "consistent"
+  
+# Evaluation configuration
+evaluation:
+  metrics:
+    - "accuracy"
+    - "precision"
+    - "recall"
+    - "f1"
+    - "confusion_matrix"
+  
+  cross_validation: false
+  cv_folds: 5
+
+# System configuration
+system:
+  seed: 42
+  device: "auto"  # Options: "auto", "cuda", "cpu"
+  num_workers: 4
+  cache_dir: "models"
+  
+  # Logging
+  log_level: "INFO"  # Options: "DEBUG", "INFO", "WARNING", "ERROR"
+  log_file: "Data/outputs/experiment.log"
+
+# Experiment tracking
+experiment:
+  name: "character_consistency_v1"
+  track_runs: true
+  save_predictions: true
+  save_evidence: true
