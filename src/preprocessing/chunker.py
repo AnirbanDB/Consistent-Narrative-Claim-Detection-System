@@ -259,7 +259,7 @@ class SemanticChunker:
         
         stats_file = output_path / "chunk_stats.json"
         with open(stats_file, 'w') as f:
-            json.dumps(stats, f, indent=2)
+            json.dump(stats, f, indent=2)
     
     @staticmethod
     def load_chunks(chunks_dir: str) -> List[ChunkMetadata]:

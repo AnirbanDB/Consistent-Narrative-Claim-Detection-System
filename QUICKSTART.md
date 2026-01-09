@@ -106,7 +106,7 @@ This runs a sample query to verify the pipeline works and shows retrieved eviden
 
 ---
 
-## 🐛 Common Issues
+## Common Issues
 
 ### "Import errors"
 ```bash
