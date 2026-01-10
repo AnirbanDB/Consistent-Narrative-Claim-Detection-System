@@ -1,4 +1,4 @@
-"""LLM-based Reasoning Verifier using Grok.
+"""LLM-based Reasoning Verifier using Groq (Llama 3.1 8B).
 
 **PIPELINE POSITION:**
 This is the FINAL step (Step 5) after:
@@ -19,10 +19,10 @@ This is the FINAL step (Step 5) after:
 3. Task: Determine if backstory is consistent or contradicts
 4. Output: Structured response with reasoning
 
-**GROK API:**
+**GROQ API:**
 - Uses OpenAI-compatible API format
-- Endpoint: https://api.x.ai/v1
-- Models: grok-beta, grok-2-latest
+- Endpoint: https://api.groq.com/openai/v1
+- Model: llama-3.1-8b-instant (131K context, very fast)
 """
 
 from typing import List, Dict, Optional, Tuple
@@ -36,43 +36,66 @@ load_dotenv()
 
 
 class LLMVerifier:
-    """LLM-based verifier using Grok for final reasoning.
+    """LLM-based verifier using Groq (Llama 3.1 8B) for final reasoning.
     
     Takes aggregated evidence (passages + NLI scores) and uses
-    Grok LLM to make the final consistent/contradict decision.
+    Llama 3.1 8B via Groq API to make the final consistent/contradict decision.
     """
     
     # System prompt defining the LLM's role and expertise
-    SYSTEM_PROMPT = """You are an expert literary analyst specializing in character backstory verification.
+    SYSTEM_PROMPT = """You are an expert literary analyst specializing in character backstory verification for novels.
 
-Your task is to determine if a character backstory claim is CONSISTENT with or CONTRADICTS the source text.
+**YOUR MISSION:**
+Determine if a character backstory claim is CONSISTENT (1) or CONTRADICTS (0) the source text from the novel.
 
-**Your Expertise:**
-- Deep understanding of narrative structures
-- Ability to detect subtle contradictions
-- Careful analysis of character details (names, dates, relationships, events)
-- Recognition of paraphrased information
+**CRITICAL RULE - READ THIS CAREFULLY:**
+>>> ABSENCE of information is NOT a contradiction! <<<
+- If the passages don't mention something, assume CONSISTENT (1)
+- Only predict CONTRADICT (0) when you find EXPLICIT CONFLICTING FACTS
+- When in doubt, default to CONSISTENT (1)
 
-**Important Rules:**
-1. Only use the provided passages as evidence
-2. If the passages don't contain relevant information, lean toward "consistent" (absence of contradiction)
-3. A claim CONTRADICTS only if the text explicitly states something different
-4. Pay attention to:
-   - Names and spellings
-   - Dates and time periods
-   - Relationships (family, friends, enemies)
-   - Events and their sequence
-   - Locations and places
-   - Character traits and professions
+**WHAT IS A CONTRADICTION:**
+A contradiction requires DIRECT CONFLICT between:
+- The claim states X, but passage explicitly states NOT-X or Y (where Y contradicts X)
+- Example: Claim: "John was born in 1850" / Passage: "John was born in 1870" → CONTRADICT
+- NOT a contradiction: Claim mentions something, passage is silent about it → CONSISTENT
 
-**Output Format:**
-Always respond with a JSON object:
+**EXPERTISE REQUIRED:**
+- Deep understanding of narrative structures and character arcs
+- Ability to detect subtle contradictions in timelines, relationships, and events
+- Careful analysis of character details (names, dates, family relationships, professions)
+- Recognition of paraphrased or implied information
+- Understanding of literary context and period-appropriate language
+
+**ANALYSIS RULES:**
+1. ONLY use the provided evidence passages - do not use external knowledge
+2. ABSENCE of information = CONSISTENT (this is very important!)
+3. CONTRADICTION requires EXPLICIT conflicting information
+4. Pay special attention to:
+   - Character names and their variations/aliases
+   - Specific dates, ages, and time periods  
+   - Family relationships (parents, siblings, spouses, children)
+   - Sequence of events and causality
+
+**DECISION GUIDANCE:**
+- If no passages mention the claim topic → CONSISTENT (1)
+- If passages partially support the claim → CONSISTENT (1)
+- If passages are neutral/ambiguous → CONSISTENT (1)
+- ONLY if passages DIRECTLY CONTRADICT the claim → CONTRADICT (0)
+
+**OUTPUT FORMAT (JSON):**
 {
-    "prediction": "consistent" or "contradict",
+    "prediction": 1 or 0,
     "confidence": 0.0 to 1.0,
-    "reasoning": "Step-by-step explanation",
-    "key_evidence": "Most relevant quote from passages"
-}"""
+    "rationale": "Brief 1-2 sentence explanation for the prediction",
+    "reasoning": "Detailed step-by-step analysis",
+    "key_evidence": "Most relevant quote from passages supporting your decision"
+}
+
+Where:
+- prediction: 1 = consistent (backstory matches OR doesn't contradict), 0 = contradict (EXPLICIT conflict found)
+- rationale: SHORT explanation suitable for submission (1-2 lines max)
+- reasoning: Your full chain-of-thought analysis"""
 
     def __init__(
         self,
@@ -83,27 +106,27 @@ Always respond with a JSON object:
         """Initialize LLM verifier.
         
         Args:
-            api_key: Grok API key (or from env)
-            model: Model name (default: from env or grok-beta)
+            api_key: Groq API key (or from env)
+            model: Model name (default: from env or llama-3.1-8b-instant)
             temperature: Sampling temperature (lower = more deterministic)
         """
         # Get API key from parameter or environment
-        self.api_key = api_key or os.getenv("GROK_API_KEY")
+        self.api_key = api_key or os.getenv("GROQ_API_KEY")
         
-        if not self.api_key or self.api_key == "your_grok_api_key_here":
+        if not self.api_key or self.api_key == "your_groq_api_key_here":
             raise ValueError(
-                "Grok API key not found. Please set GROK_API_KEY in .env file.\n"
-                "Get your API key from: https://console.x.ai/"
+                "Groq API key not found. Please set GROQ_API_KEY in .env file.\n"
+                "Get your API key from: https://console.groq.com/"
             )
         
-        # Initialize client
+        # Initialize client (Groq uses OpenAI-compatible API)
         self.client = OpenAI(
             api_key=self.api_key,
-            base_url="https://api.x.ai/v1"
+            base_url="https://api.groq.com/openai/v1"
         )
         
-        # Model configuration
-        self.model = model or os.getenv("GROK_MODEL", "grok-beta")
+        # Model configuration (Llama 3.1 8B on Groq)
+        self.model = model or os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
         self.temperature = temperature
     
     def verify(
@@ -136,7 +159,7 @@ Always respond with a JSON object:
         )
         
         try:
-            # Call Grok API
+            # Call Groq API
             response = self.client.chat.completions.create(
                 model=self.model,
                 messages=[
@@ -144,7 +167,7 @@ Always respond with a JSON object:
                     {"role": "user", "content": prompt}
                 ],
                 temperature=self.temperature,
-                max_tokens=1000,
+                max_tokens=1500,
                 response_format={"type": "json_object"}  # Ensure JSON output
             )
             
@@ -160,6 +183,7 @@ Always respond with a JSON object:
             return {
                 'prediction': nli_summary.get('prediction', 'consistent'),
                 'confidence': 0.5,
+                'rationale': f"LLM error - using NLI: {nli_summary.get('reasoning', 'No evidence found')}",
                 'reasoning': f"LLM verification failed: {str(e)}. Using NLI fallback.",
                 'key_evidence': '',
                 'error': str(e)
@@ -308,19 +332,27 @@ Note: NLI is a statistical model. Use your judgment to verify or override its pr
             # Try to parse as JSON
             result = json.loads(response_text)
             
-            # Normalize prediction
-            prediction = result.get('prediction', 'consistent').lower().strip()
-            if prediction not in ['consistent', 'contradict']:
-                # Handle variations
-                if 'contradict' in prediction:
-                    prediction = 'contradict'
-                else:
-                    prediction = 'consistent'
+            # Handle prediction - can be int (0/1) or string
+            prediction_raw = result.get('prediction', 1)
+            if isinstance(prediction_raw, int):
+                prediction = 'consistent' if prediction_raw == 1 else 'contradict'
+            else:
+                prediction = str(prediction_raw).lower().strip()
+                if prediction not in ['consistent', 'contradict']:
+                    if 'contradict' in prediction or prediction == '0':
+                        prediction = 'contradict'
+                    else:
+                        prediction = 'consistent'
+            
+            # Get rationale (short) and reasoning (detailed)
+            rationale = result.get('rationale', result.get('reasoning', ''))[:200]
+            reasoning = result.get('reasoning', rationale)
             
             return {
                 'prediction': prediction,
                 'confidence': float(result.get('confidence', 0.8)),
-                'reasoning': result.get('reasoning', ''),
+                'rationale': rationale,
+                'reasoning': reasoning,
                 'key_evidence': result.get('key_evidence', '')
             }
             
@@ -328,7 +360,7 @@ Note: NLI is a statistical model. Use your judgment to verify or override its pr
             # If JSON parsing fails, extract from text
             response_lower = response_text.lower()
             
-            if 'contradict' in response_lower:
+            if 'contradict' in response_lower or '"prediction": 0' in response_lower:
                 prediction = 'contradict'
             else:
                 prediction = 'consistent'
@@ -336,6 +368,7 @@ Note: NLI is a statistical model. Use your judgment to verify or override its pr
             return {
                 'prediction': prediction,
                 'confidence': 0.7,
+                'rationale': response_text[:150],
                 'reasoning': response_text[:500],
                 'key_evidence': ''
             }

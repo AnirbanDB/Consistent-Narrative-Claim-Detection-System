@@ -45,15 +45,15 @@ class ClaimDecomposer:
         self.use_llm = use_llm
         self.character_name = character_name
         
-        # Initialize Grok client if using LLM
+        # Initialize Groq client if using LLM
         if use_llm:
-            api_key = os.getenv("GROK_API_KEY")
-            if api_key and api_key != "your_grok_api_key_here":
+            api_key = os.getenv("GROQ_API_KEY")
+            if api_key and api_key != "your_groq_api_key_here":
                 self.client = OpenAI(
                     api_key=api_key,
-                    base_url="https://api.x.ai/v1"
+                    base_url="https://api.groq.com/openai/v1"
                 )
-                self.model = os.getenv("GROK_MODEL", "grok-beta")
+                self.model = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
             else:
                 self.client = None
                 self.use_llm = False

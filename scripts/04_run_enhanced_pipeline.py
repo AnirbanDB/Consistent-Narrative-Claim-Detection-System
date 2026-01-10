@@ -67,20 +67,20 @@ def main():
     logger.info("ENHANCED RAG PIPELINE WITH LLM REASONING")
     logger.info("="*60)
     
-    # Check for Grok API key
+    # Check for Groq API key
     import os
     from dotenv import load_dotenv
     load_dotenv()
     
-    grok_key = os.getenv("GROK_API_KEY")
-    use_llm = not args.no_llm and grok_key and grok_key != "your_grok_api_key_here"
+    groq_key = os.getenv("GROQ_API_KEY")
+    use_llm = not args.no_llm and groq_key and groq_key != "your_groq_api_key_here"
     
     if use_llm:
-        logger.info("✓ Grok API key found - LLM reasoning ENABLED")
+        logger.info("✓ Groq API key found - LLM reasoning ENABLED (Llama 3.1 8B)")
     else:
-        logger.info("✗ Grok API key not found - Using NLI only")
+        logger.info("✗ Groq API key not found - Using NLI only")
         if not args.no_llm:
-            logger.info("  To enable LLM, add GROK_API_KEY to .env file")
+            logger.info("  To enable LLM, add GROQ_API_KEY to .env file")
     
     # Step 1: Load indexes
     logger.info("\nLoading retrieval indexes...")

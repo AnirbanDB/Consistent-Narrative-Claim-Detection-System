@@ -46,11 +46,12 @@ retrieval:
     k1: 1.5  # term frequency saturation
     b: 0.75  # length normalization
   
-  # Dense retrieval
+  # Dense retrieval - UPGRADED to bge-large for better accuracy
   dense:
-    model_name: "sentence-transformers/all-mpnet-base-v2"
-    # Alternative: "BAAI/bge-large-en-v1.5", "sentence-transformers/all-MiniLM-L6-v2"
-    batch_size: 32
+    model_name: "BAAI/bge-large-en-v1.5"
+    # Why bge-large: Superior performance on retrieval tasks, handles literary text well
+    # Alternative: "sentence-transformers/all-mpnet-base-v2", "sentence-transformers/all-MiniLM-L6-v2"
+    batch_size: 16  # Reduced for larger model
     normalize_embeddings: true
   
   # Character-focused retrieval
@@ -82,21 +83,21 @@ verification:
   # Voting strategy
   voting_strategy: "weighted"  # Options: "majority", "weighted", "threshold"
   
-# LLM Configuration (Grok for advanced reasoning)
+# LLM Configuration (Groq with Llama 3.1 8B for advanced reasoning)
 llm:
-  enabled: true  # Uses Grok API from .env file
-  provider: "grok"  # Options: "grok", "openai", "anthropic"
-  model: "grok-beta"  # Options: "grok-beta", "grok-2-latest"
+  enabled: true  # Uses Groq API from .env file
+  provider: "groq"  # Options: "groq", "openai", "anthropic"
+  model: "llama-3.1-8b-instant"  # Llama 3.1 8B on Groq (fast, 131K context)
   
   # API settings (loaded from .env file)
-  # GROK_API_KEY should be set in .env
+  # GROQ_API_KEY should be set in .env
   
   temperature: 0.1  # Low for deterministic outputs
   max_tokens: 1000
   
   # LLM reasoning settings
   confidence_threshold: 0.7  # Use LLM when NLI confidence < this
-  use_for_claim_decomposition: false  # Use rule-based for speed
+  use_for_claim_decomposition: true  # Enable LLM for complex claims (better accuracy)
   use_for_final_decision: true  # Use LLM for final reasoning
   
   # Fallback to NLI if LLM fails

@@ -107,7 +107,7 @@ class EnhancedRAGPipeline:
         if use_llm:
             try:
                 self.llm_verifier = LLMVerifier()
-                self.logger.info("LLM verifier (Grok) initialized successfully")
+                self.logger.info("LLM verifier (Groq/Llama 3.1 8B) initialized successfully")
             except ValueError as e:
                 self.logger.warning(f"LLM verifier disabled: {e}")
                 self.llm_verifier = None
@@ -145,13 +145,20 @@ class EnhancedRAGPipeline:
         }
         
         # ===== STEP 1: Claim Decomposition =====
+        # Use LLM for complex claims (based on config)
+        use_llm_decomposition = (
+            self.use_llm and 
+            self.llm_verifier and
+            len(content) > 100  # Use LLM for longer/complex claims
+        )
+        
         decomposer = ClaimDecomposer(
-            use_llm=False,  # Use rule-based for speed
+            use_llm=use_llm_decomposition,
             character_name=character
         )
         atomic_claims = decomposer.decompose(content)
         
-        self.logger.debug(f"Decomposed into {len(atomic_claims)} atomic claims")
+        self.logger.debug(f"Decomposed into {len(atomic_claims)} atomic claims (LLM={use_llm_decomposition})")
         
         # ===== STEP 2: Dense Retrieval (top-20) =====
         all_passages = []
@@ -225,18 +232,12 @@ class EnhancedRAGPipeline:
         
         self.logger.debug(f"NLI prediction: {nli_result['prediction']} ({nli_result['confidence']:.2f})")
         
-        # ===== STEP 5: LLM Reasoning (if needed) =====
-        # Use LLM if:
-        # 1. LLM is enabled and available
-        # 2. NLI confidence is below threshold
+        # ===== STEP 5: LLM Reasoning (ALWAYS RUN BOTH) =====
+        # NEW: Always run both NLI and LLM, then use ensemble decision
+        # This improves accuracy by combining two different verification approaches
         
-        use_llm_for_this = (
-            self.use_llm and 
-            self.llm_verifier and
-            nli_result['confidence'] < self.llm_threshold
-        )
-        
-        if use_llm_for_this:
+        llm_result = None
+        if self.use_llm and self.llm_verifier:
             # Prepare evidence for LLM
             evidence_for_llm = []
             for i, (chunk, score) in enumerate(zip(reranked_passages, reranked_scores)):
@@ -256,31 +257,31 @@ class EnhancedRAGPipeline:
             }
             
             # Call LLM
-            llm_result = self.llm_verifier.verify(
-                book_name=book_name,
-                character=character,
-                claim=content,
-                evidence_passages=evidence_for_llm,
-                nli_summary=nli_summary
-            )
-            
-            result = {
-                'prediction': llm_result['prediction'],
-                'confidence': llm_result['confidence'],
-                'reasoning': llm_result['reasoning'],
-                'key_evidence': llm_result.get('key_evidence', ''),
-                'method': 'llm'
-            }
-            
-            self.logger.debug(f"LLM prediction: {result['prediction']} ({result['confidence']:.2f})")
-            
+            try:
+                llm_result = self.llm_verifier.verify(
+                    book_name=book_name,
+                    character=character,
+                    claim=content,
+                    evidence_passages=evidence_for_llm,
+                    nli_summary=nli_summary
+                )
+                self.logger.debug(f"LLM prediction: {llm_result['prediction']} ({llm_result['confidence']:.2f})")
+            except Exception as e:
+                self.logger.warning(f"LLM verification failed: {e}")
+                llm_result = None
+        
+        # ===== ENSEMBLE DECISION =====
+        # Combine NLI and LLM predictions with weighted voting
+        if llm_result:
+            result = self._ensemble_decision(nli_result, llm_result)
         else:
-            # Use NLI result directly
+            # Fallback to NLI only
             result = {
                 'prediction': nli_result['prediction'],
                 'confidence': nli_result['confidence'],
                 'reasoning': nli_result['reasoning'],
-                'method': 'nli'
+                'rationale': nli_result.get('reasoning', 'NLI-based verification')[:100],
+                'method': 'nli_only'
             }
         
         # Add evidence if requested
@@ -336,6 +337,7 @@ class EnhancedRAGPipeline:
                 'prediction': result['prediction'],
                 'confidence': result['confidence'],
                 'reasoning': result.get('reasoning', ''),
+                'rationale': result.get('rationale', ''),
                 'method': result.get('method', '')
             })
         
@@ -346,6 +348,7 @@ class EnhancedRAGPipeline:
         output_df['predicted_label'] = result_df['prediction']
         output_df['confidence'] = result_df['confidence']
         output_df['reasoning'] = result_df['reasoning']
+        output_df['rationale'] = result_df['rationale']
         output_df['method'] = result_df['method']
         
         return output_df
@@ -387,16 +390,139 @@ class EnhancedRAGPipeline:
         Args:
             df: DataFrame with predictions
             output_path: Output file path
-            submission_format: If True, save only id and label columns
+            submission_format: If True, save in competition format (id, prediction, rationale)
         """
         output_dir = Path(output_path).parent
         output_dir.mkdir(parents=True, exist_ok=True)
         
         if submission_format:
-            submission_df = df[['id', 'predicted_label']].copy()
-            submission_df.columns = ['id', 'label']
+            # Competition submission format: id, prediction (0/1), rationale
+            submission_df = df[['id']].copy()
+            
+            # Convert prediction to 0/1
+            submission_df['prediction'] = df['predicted_label'].apply(
+                lambda x: 1 if x == 'consistent' else 0
+            )
+            
+            # Add rationale (truncate to reasonable length)
+            submission_df['rationale'] = df['rationale'].apply(
+                lambda x: str(x)[:200] if pd.notna(x) else 'Verification result'
+            )
+            
             submission_df.to_csv(output_path, index=False)
+            self.logger.info(f"Submission saved: {len(submission_df)} rows, columns: {list(submission_df.columns)}")
         else:
             df.to_csv(output_path, index=False)
         
         self.logger.info(f"Predictions saved to {output_path}")
+    
+    def _ensemble_decision(self, nli_result: Dict, llm_result: Dict) -> Dict:
+        """Combine NLI and LLM predictions using weighted ensemble.
+        
+        **OPTION 2+3 FIX (Jan 10, 2026):**
+        Problem: 45% accuracy, predicting contradict 57 times (should be ~29)
+        
+        **Option 2 - Rebalanced Weights:**
+        - NLI_WEIGHT: 0.25 → 0.60 (trust NLI more - it's less biased)
+        - LLM_WEIGHT: 0.75 → 0.40 (reduce LLM - it over-predicts contradict)
+        
+        **Option 3 - Consistency Bias:**
+        - Add 0.20 bias to consistent score (training data is 64% consistent)
+        - Require contradict_score > 0.65 to predict contradict
+        
+        Args:
+            nli_result: NLI verification result
+            llm_result: LLM verification result
+            
+        Returns:
+            Combined result dictionary
+        """
+        # Convert to binary (1=consistent, 0=contradict)
+        nli_pred = 1 if nli_result['prediction'] == 'consistent' else 0
+        
+        # Handle LLM prediction (could be int or string)
+        if isinstance(llm_result['prediction'], int):
+            llm_pred = llm_result['prediction']
+        else:
+            llm_pred = 1 if llm_result['prediction'] == 'consistent' else 0
+        
+        nli_conf = nli_result['confidence']
+        llm_conf = llm_result['confidence']
+        
+        # ============ OPTION 2: REBALANCED WEIGHTS ============
+        # Equal weight gives best balance between NLI and LLM
+        NLI_WEIGHT = 0.55   # Slightly favor NLI (less biased)
+        LLM_WEIGHT = 0.45   # LLM provides context
+        
+        # ============ OPTION 3: CONSISTENCY BIAS (OPTIMAL) ============
+        # Tuning results:
+        #   Bias=0.20 → 65% acc, 79/1 split (too biased to consistent)
+        #   Bias=0.08 → 65% acc, 67/13 split (BEST BALANCE!) ✓
+        #   Bias=0.05 → 62.5% acc, 5S7/23 split (too many contradicts)
+        CONSISTENCY_BIAS = 0.08      # Optimal value
+        CONTRADICT_THRESHOLD = 0.55  # Optimal threshold
+        
+        # Calculate weighted scores
+        consistent_score = (
+            nli_pred * nli_conf * NLI_WEIGHT +      # NLI vote for consistent
+            llm_pred * llm_conf * LLM_WEIGHT +      # LLM vote for consistent
+            CONSISTENCY_BIAS                         # Bias toward consistent
+        )
+        
+        contradict_score = (
+            (1 - nli_pred) * nli_conf * NLI_WEIGHT +  # NLI vote for contradict
+            (1 - llm_pred) * llm_conf * LLM_WEIGHT    # LLM vote for contradict
+        )
+        
+        # ============ DECISION LOGIC ============
+        # Key insight: Balance between catching contradicts and not over-predicting
+        
+        if nli_pred == llm_pred:
+            # BOTH AGREE - trust the consensus strongly
+            agreement_status = "AGREED"
+            if nli_pred == 1:  # Both say consistent
+                final_pred = 'consistent'
+                final_conf = min(0.95, (nli_conf + llm_conf) / 2 * 1.05)
+            else:  # Both say contradict - TRUST THIS!
+                final_pred = 'contradict'
+                final_conf = min(0.95, (nli_conf + llm_conf) / 2 * 1.1)  # Boost when both agree contradict
+        else:
+            # DISAGREE - use weighted scores
+            agreement_status = "DISAGREED"
+            
+            # Apply consistency bias in disagreement
+            if consistent_score + CONSISTENCY_BIAS > contradict_score:
+                final_pred = 'consistent'
+                final_conf = min(0.90, consistent_score)
+            else:
+                # Only contradict if score is strong enough
+                if contradict_score > CONTRADICT_THRESHOLD:
+                    final_pred = 'contradict'
+                    final_conf = min(0.90, contradict_score)
+                else:
+                    final_pred = 'consistent'  # Default when uncertain
+                    final_conf = 0.55
+        
+        # Final safety check: require high confidence for contradict
+        if final_pred == 'contradict' and final_conf < CONTRADICT_THRESHOLD:
+            final_pred = 'consistent'
+            final_conf = 0.55
+        
+        # Generate combined reasoning
+        reasoning = f"[Ensemble v2] NLI: {nli_result['prediction']} ({nli_conf:.2f}) | LLM: {llm_result['prediction']} ({llm_conf:.2f}) → {agreement_status}. "
+        reasoning += llm_result.get('reasoning', '')[:300]
+        
+        # Get rationale from LLM result
+        rationale = llm_result.get('rationale', llm_result.get('reasoning', 'Ensemble verification')[:100])
+        
+        return {
+            'prediction': final_pred,
+            'confidence': round(final_conf, 3),
+            'reasoning': reasoning,
+            'rationale': rationale,
+            'key_evidence': llm_result.get('key_evidence', ''),
+            'method': 'ensemble_v2',
+            'nli_pred': nli_result['prediction'],
+            'llm_pred': llm_result['prediction'],
+            'agreement': agreement_status
+        }
