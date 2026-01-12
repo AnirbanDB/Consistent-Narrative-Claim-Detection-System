@@ -459,7 +459,7 @@ class EnhancedRAGPipeline:
         #   Bias=0.20 → 65% acc, 79/1 split (too biased to consistent)
         #   Bias=0.08 → 65% acc, 67/13 split (BEST BALANCE!) ✓
         #   Bias=0.05 → 62.5% acc, 5S7/23 split (too many contradicts)
-        CONSISTENCY_BIAS = 0.08      # Optimal value
+        CONSISTENCY_BIAS = 0.15      # Optimal value
         CONTRADICT_THRESHOLD = 0.55  # Optimal threshold
         
         # Calculate weighted scores
